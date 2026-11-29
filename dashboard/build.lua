@@ -98,7 +98,8 @@ local function heldMap(stockChar)
 end
 
 -- Every character folder: { account, realmDir, name, dir }. `wtf` (optional): a WTF folder to read instead of
--- the game's own (another PC's copy)
+-- the game's own (another PC's copy). name is UTF-8 (as the combat log and the page spell it); dir is spelled
+-- the way io.open takes it, which on Windows differs for names with accents ("Bäd-Weather")
 function Build.characters(wow, listDirs, wtf)
     listDirs = listDirs or S.listDirs
     local out = {}
@@ -106,8 +107,10 @@ function Build.characters(wow, listDirs, wtf)
     for _, account in ipairs(listDirs(base)) do
         for _, realmDir in ipairs(listDirs(base .. "/" .. account)) do
             if realmDir ~= "SavedVariables" then
-                for _, name in ipairs(listDirs(base .. "/" .. account .. "/" .. realmDir)) do
-                    local dir = base .. "/" .. account .. "/" .. realmDir .. "/" .. name .. "/SavedVariables"
+                local names, shown = listDirs(base .. "/" .. account .. "/" .. realmDir)
+                for _, folder in ipairs(names) do
+                    local name = shown and shown[folder] or folder
+                    local dir = base .. "/" .. account .. "/" .. realmDir .. "/" .. folder .. "/SavedVariables"
                     out[#out + 1] = { account = account, realmDir = realmDir, name = name, dir = dir,
                         accountDir = base .. "/" .. account .. "/SavedVariables" }
                 end

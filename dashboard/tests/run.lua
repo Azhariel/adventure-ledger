@@ -771,6 +771,22 @@ test("drops: DropLab's real Stats; ranked mobs by value first, then the rest by 
     eq(I.drops(nil, Stats, tostring, nil), nil)
 end)
 
+test("characters: a folder with an accent (Bäd-Weather) has its UTF-8 name and a path Lua can open", function()
+    if package.config:sub(1, 1) ~= "\\" then return end   -- the codepage split is Windows only
+    local Build = require("build")
+    local dir = (os.tmpname():gsub("[^/\\]+$", "") .. "dash_accent_" .. os.time()):gsub("/", "\\")
+    -- made by PowerShell: cmd's own mkdir would read the name in whatever codepage the test runs under
+    os.execute('powershell -NoProfile -Command "$d = \'' .. dir .. '\\WTF\\Account\\ACC\\91\\B\' + [char]0xE4 + \'d-Weather\\SavedVariables\';'
+        .. ' New-Item -ItemType Directory -Force -Path $d | Out-Null; Set-Content -Path ($d + \'\\x.lua\') -Value \'X = 1\'"')
+    local chars = Build.characters(dir)
+    eq(#chars, 1, "one character folder")
+    eq(chars[1].name, "B\195\164d-Weather", "the name as UTF-8, like the combat log's")
+    local fh = io.open(chars[1].dir .. "/x.lua")
+    truthy(fh, "its SavedVariables open: " .. chars[1].dir)
+    fh:close()
+    os.execute('rmdir /s /q "' .. dir .. '"')
+end)
+
 ----------------------------------------------------------------------------------------------------
 -- End to end
 

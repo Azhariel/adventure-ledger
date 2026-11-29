@@ -292,21 +292,77 @@ function S.addonStates(text)
     return out
 end
 
--- Lists the sub-directories of a folder (Windows `dir`, POSIX `ls` fallback). Overridable in tests.
+-- Windows-1252 bytes for U+0080..U+009F's stand-ins (the letters 1252 keeps where Latin-1 has control codes)
+local CP1252 = { [0x20AC] = 0x80, [0x201A] = 0x82, [0x0192] = 0x83, [0x201E] = 0x84, [0x2026] = 0x85, [0x2020] = 0x86,
+    [0x2021] = 0x87, [0x02C6] = 0x88, [0x2030] = 0x89, [0x0160] = 0x8A, [0x2039] = 0x8B, [0x0152] = 0x8C,
+    [0x017D] = 0x8E, [0x2018] = 0x91, [0x2019] = 0x92, [0x201C] = 0x93, [0x201D] = 0x94, [0x2022] = 0x95,
+    [0x2013] = 0x96, [0x2014] = 0x97, [0x02DC] = 0x98, [0x2122] = 0x99, [0x0161] = 0x9A, [0x203A] = 0x9B,
+    [0x0153] = 0x9C, [0x017E] = 0x9E, [0x0178] = 0x9F }
+
+-- UTF-16LE text -> its lines, each as { utf8 = ..., ansi = ... } (ansi: the Windows-1252 spelling, "?" for a
+-- character 1252 doesn't have)
+function S.utf16Lines(raw)
+    local lines, u8, an = {}, {}, {}
+    local function flush()
+        if #u8 > 0 then lines[#lines + 1] = { utf8 = table.concat(u8), ansi = table.concat(an) } end
+        u8, an = {}, {}
+    end
+    local i = 1
+    if raw:sub(1, 2) == "\255\254" then i = 3 end   -- byte order mark
+    while i + 1 <= #raw do
+        local cp = raw:byte(i) + raw:byte(i + 1) * 256
+        i = i + 2
+        if cp >= 0xD800 and cp <= 0xDBFF and i + 1 <= #raw then   -- surrogate pair
+            local lo = raw:byte(i) + raw:byte(i + 1) * 256
+            if lo >= 0xDC00 and lo <= 0xDFFF then
+                cp = 0x10000 + (cp - 0xD800) * 0x400 + (lo - 0xDC00)
+                i = i + 2
+            end
+        end
+        if cp == 10 then
+            flush()
+        elseif cp ~= 13 then
+            u8[#u8 + 1] = utf8.char(cp)
+            local b = cp < 0x80 and cp or (cp >= 0xA0 and cp <= 0xFF) and cp or CP1252[cp]
+            an[#an + 1] = b and string.char(b) or "?"
+        end
+    end
+    flush()
+    return lines
+end
+
+-- Lists the sub-directories of a folder, sorted, spelled the way io.open takes them. Overridable in tests.
+-- Windows also returns { [that spelling] = the UTF-8 name }: a name with an accent ("Bäd-Weather") is one byte
+-- string for io.open (the ANSI codepage, 1252), another in plain dir's output (the console's, 850) and a third
+-- in the combat log and the page (UTF-8). `cmd /u` writes UTF-16 whatever the codepages, so both are made from it.
 function S.listDirs(path)
     local out = {}
-    local windows = package.config:sub(1, 1) == "\\"
-    local cmd = windows and ('dir "' .. path:gsub("/", "\\") .. '" /b /ad 2>nul')
-        or ('find "' .. path .. '" -mindepth 1 -maxdepth 1 -type d -exec basename {} \\; 2>/dev/null')
-    local p = io.popen(cmd)
-    if p then
-        for name in p:lines() do
-            if name ~= "" then out[#out + 1] = name end
+    if package.config:sub(1, 1) ~= "\\" then
+        local p = io.popen('find "' .. path .. '" -mindepth 1 -maxdepth 1 -type d -exec basename {} \\; 2>/dev/null')
+        if p then
+            for name in p:lines() do
+                if name ~= "" then out[#out + 1] = name end
+            end
+            p:close()
         end
-        p:close()
+        table.sort(out)
+        return out
     end
+    local shown = {}
+    local tmp = os.tmpname()
+    os.execute('cmd /u /c dir "' .. path:gsub("/", "\\") .. '" /b /ad > "' .. tmp .. '" 2>nul')
+    local fh = io.open(tmp, "rb")
+    if fh then
+        local raw = fh:read("a") or ""
+        fh:close()
+        for _, line in ipairs(S.utf16Lines(raw)) do
+            out[#out + 1] = line.ansi
+            shown[line.ansi] = line.utf8
+        end
+    end
+    os.remove(tmp)
     table.sort(out)
-    return out
+    return out, shown
 end
 
 return S
