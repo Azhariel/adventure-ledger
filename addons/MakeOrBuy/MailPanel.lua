@@ -159,7 +159,7 @@ function MailPanel.Attach(s)
     local recipient = ns.Alts.Recipient(s.profile)
     local current = box and box:GetText() or ""
     local used, max = attachedCount()
-    if used > 0 and current ~= "" and current ~= recipient then
+    if used > 0 and current ~= "" and not ns.Alts.SameRecipient(current, recipient) then
         ns.Print("This mail is already for " .. current .. ". Send it or clear it first.")
         return 0
     end

@@ -24,20 +24,23 @@ function Alts.Profile(recipes, shopping)
     return uses, needs
 end
 
--- The name to type in the mail's To: box. WoW Forever names are "First Surname"; the client writes them
--- like name-realm ("Azhariel-Deadheart"), the realm part being the surname.
-function Alts.Recipient(profile)
-    if profile.surname and profile.surname ~= "" then
-        return profile.name .. "-" .. profile.surname
-    end
-    return profile.name
-end
-
+-- The name shown and typed in the mail's To: box: WoW Forever names are "First Surname", with a space (the
+-- client's name-realm form, "Frozen-Autumn", is not what the box takes)
 function Alts.DisplayName(profile)
     if profile.surname and profile.surname ~= "" then
         return profile.name .. " " .. profile.surname
     end
     return profile.name
+end
+
+Alts.Recipient = Alts.DisplayName
+
+-- Whether what's in the To: box names this recipient: case, spaces around, and a hyphen for the space don't count
+function Alts.SameRecipient(typed, recipient)
+    local function norm(s)
+        return (tostring(s or ""):gsub("-", " "):gsub("%s+", " "):match("^%s*(.-)%s*$"):lower())
+    end
+    return norm(typed) == norm(recipient)
 end
 
 -- me:    this character's key (GUID) and profile (its own uses win: nothing it crafts with is suggested away)
